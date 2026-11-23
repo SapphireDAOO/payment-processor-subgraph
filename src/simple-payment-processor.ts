@@ -22,6 +22,7 @@ import {
   recordPaymentVolume,
 } from "./util/metrics";
 import { trackUser } from "./util/user";
+import { escrowFromReceipt } from "./util/escrow";
 import { creditFee, feeTokenFor } from "./util/fees";
 import {
   ACCEPTED,
@@ -123,6 +124,8 @@ export function handleInvoicePaid(event: InvoicePaidEvent): void {
   invoice.amountPaid = event.params.amountPaid;
   invoice.lastActionTime = event.block.timestamp;
   invoice.sellerActionDeadline = event.params.sellerActionDeadline;
+  const escrow = escrowFromReceipt(event.receipt, event.params.invoiceId);
+  if (escrow) invoice.escrow = escrow;
 
   invoice.save();
   saveInvoiceEvent(event, id, INVOICE_PAID);

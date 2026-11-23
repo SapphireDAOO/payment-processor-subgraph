@@ -37,6 +37,7 @@ dataSources:
           handler: handleInvoiceCreated
         - event: InvoicePaid(indexed uint216,indexed address,indexed uint256,uint40)
           handler: handleInvoicePaid
+          receipt: true
         - event: InvoiceRefunded(indexed uint216,uint256)
           handler: handleInvoiceRefunded
         - event: InvoiceRejected(indexed uint216,uint256)
