@@ -60,6 +60,10 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # The matchstick Linux binary links against libpq.so.5.
+      - name: Install matchstick system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libpq5
+
       - name: Render subgraph.yaml
         run: bun run prepare:localhost
 
