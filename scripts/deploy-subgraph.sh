@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Usage: ./scripts/deploy-subgraph.sh [network] [version-label]
 #
-#   network        base-sepolia (default) | localhost
+#   network        base-sepolia (default) | localhost | mainnet
 #   version-label  passed to `graph deploy`; prompted for when omitted
 #
 
@@ -12,6 +12,12 @@ cd "$ROOT_DIR"
 
 NETWORK="${1:-base-sepolia}"
 VERSION_LABEL="${2:-}"
+
+# The Graph Studio subgraph each network deploys to.
+case "$NETWORK" in
+  mainnet) STUDIO_SLUG="payment-processor" ;;
+  *)       STUDIO_SLUG="payment-processor-indexer" ;;
+esac
 
 CONFIG="config/${NETWORK}.json"
 if [[ ! -f "$CONFIG" ]]; then
@@ -56,12 +62,12 @@ if [[ "$NETWORK" == "localhost" ]]; then
     bun run deploy-local
   fi
 else
-  echo "==> Deploying to The Graph Studio"
+  echo "==> Deploying to The Graph Studio (${STUDIO_SLUG})"
   if [[ -n "$VERSION_LABEL" ]]; then
-    graph deploy --node https://api.studio.thegraph.com/deploy/ \
-      --version-label "$VERSION_LABEL" payment-processor-indexer
+    bunx graph deploy --node https://api.studio.thegraph.com/deploy/ \
+      --version-label "$VERSION_LABEL" "$STUDIO_SLUG"
   else
-    bun run deploy
+    bunx graph deploy --node https://api.studio.thegraph.com/deploy/ "$STUDIO_SLUG"
   fi
 fi
 

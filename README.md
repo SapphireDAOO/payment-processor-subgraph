@@ -12,7 +12,8 @@ For the entity reference, invoice state machines, metrics, and example queries, 
 ├── subgraph.yaml                     # Generated from the template (git-ignored)
 ├── config/                           # Per-network values
 │   ├── localhost.json
-│   └── base-sepolia.json
+│   ├── base-sepolia.json
+│   └── mainnet.json
 ├── abis/                             # Contract ABIs
 ├── src/
 │   ├── simple-payment-processor.ts   # SimplePaymentProcessor event handlers
@@ -47,9 +48,10 @@ bun install
 ```bash
 bun run prepare:localhost      # render subgraph.yaml for the local chain
 bun run prepare:base-sepolia   # render subgraph.yaml for Base Sepolia
+bun run prepare:mainnet        # render subgraph.yaml for Ethereum mainnet
 ```
 
-Addresses and start blocks live in `config/<network>.json`. To **add a network**: copy an existing config, fill in `network` and each data source's `address` / `startBlock`, then add a matching `prepare:<network>` script in `package.json`. Set `startBlock` to the contract deployment block to avoid re-indexing older history.
+Addresses and start blocks live in `config/<network>.json`. To **add a network**: copy an existing config, fill in `network` and each data source's `address` / `startBlock`, then add a matching `prepare:<network>` script in `package.json`. Set `startBlock` to the contract deployment block to avoid re-indexing older history. The mainnet config starts at block `26578916`.
 
 ## Quick Start
 
@@ -102,16 +104,24 @@ bunx graph auth --studio <deploy-key>
 # Prepare the target network, then deploy
 bun run prepare:base-sepolia
 bun run codegen && bun run build
-bun run deploy
+bun run deploy           # Base Sepolia → payment-processor-indexer
+```
+
+Mainnet deploys to its own Studio subgraph, `payment-processor`:
+
+```bash
+bun run prepare:mainnet
+bun run codegen && bun run build
+bun run deploy:mainnet
 ```
 
 To publish non-interactively, pass a version label:
 
 ```bash
-bunx graph deploy --node https://api.studio.thegraph.com/deploy/ payment-processor --version-label 0.07
+bunx graph deploy --node https://api.studio.thegraph.com/deploy/ payment-processor-indexer --version-label 0.07
 ```
 
-The `deploy:full` script (`scripts/deploy-subgraph.sh`) wraps the full build-and-deploy flow.
+The `deploy:full` script (`scripts/deploy-subgraph.sh`) wraps the full build-and-deploy flow and picks the Studio subgraph for the network: `./scripts/deploy-subgraph.sh mainnet <version-label>`.
 
 ## Adding a New Event Handler
 

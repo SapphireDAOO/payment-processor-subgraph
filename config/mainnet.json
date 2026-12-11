@@ -1,0 +1,31 @@
+{
+  "network": "mainnet",
+  "simplePaymentProcessor": {
+    "address": "0xC92005794f3618045fCEe8a4d9A99546E2a115D0",
+    "startBlock": 26578898
+  },
+  "advancedPaymentProcessor": {
+    "address": "0xa356689d21950Fe905854421449447e2719CFfd0",
+    "startBlock": 26578916
+  },
+  "paymentProcessorStorage": {
+    "address": "0xFBAb4D9537AA83168Abf73293d2e67D28c41B109",
+    "startBlock": 26578894
+  },
+  "notes": {
+    "address": "0x0655311537281074Da2b26D511d2D882e4880655",
+    "startBlock": 26578898
+  },
+  "multiSig": {
+    "address": "0x21Fd38bd2169Bf4A7cbB1Aeb9028cDA689Ce15B3",
+    "startBlock": 26578893
+  },
+  "oracleManager": {
+    "address": "0x4F06a3DC70dE8729e05042dc3cC5Cbc2B32fc71E",
+    "startBlock": 26578915
+  },
+  "sweeper": {
+    "address": "0x91201b4EA54a73a6785b67913400EaA596eFc113",
+    "startBlock": 26578895
+  }
+}
