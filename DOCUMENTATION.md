@@ -107,11 +107,11 @@ Every advanced action **except payment** also accrues to [`GasPaid`](#gaspaid).
 | `SignerAdded(signer)`                                               | `handleSignerAdded`         | Activates the signer (creates `MultiSigSigner` if new) and bumps `signerCount` |
 | `SignerRemoved(signer)`                                             | `handleSignerRemoved`       | Deactivates the signer and decrements `signerCount`                           |
 | `ThresholdUpdated(oldThreshold, newThreshold)`                      | `handleThresholdUpdated`    | Updates the wallet approval threshold                                         |
-| `TransactionProposed(txHash, target, value, data, nonce, proposer)` | `handleTransactionProposed` | Creates a `MultiSigTransaction` in `PROPOSED` state                           |
-| `ApprovalAdded(txHash, approver, approvalCount)`                    | `handleApprovalAdded`       | Records a `MultiSigApproval` and updates the transaction's `approvalCount`     |
+| `TransactionProposed(txHash, target, data, nonce, proposer)`        | `handleTransactionProposed` | Creates a `MultiSigTransaction` in `PROPOSED` state                           |
+| `ApprovalAdded(txHash, approver, approvalCount)`                    | `handleApprovalAdded`       | Records a `MultiSigApproval`, updates `approvalCount` and appends to `approvers` |
 | `TransactionApproved(txHash)`                                       | `handleTransactionApproved` | Marks the transaction `APPROVED`                                              |
 | `TransactionCanceled(txHash)`                                       | `handleTransactionCanceled` | Marks the transaction `CANCELED`                                             |
-| `TransactionExecuted(txHash, executor)`                             | `handleTransactionExecuted` | Marks the transaction `EXECUTED` and records executor + timestamp             |
+| `TransactionExecuted(txHash, executor)`                             | `handleTransactionExecuted` | Marks the transaction `EXECUTED`, records executor + timestamp and the `signers` passed to `executeTransaction` |
 
 ### OracleManager
 
@@ -319,12 +319,13 @@ A proposed multisig call. The `id` is the on-chain `txHash` (bytes32).
 | `id`            | `Bytes!`               | `txHash` of the proposal                                            |
 | `wallet`        | `MultiSigWallet!`      | The multisig that owns this proposal                                |
 | `target`        | `Bytes!`               | Contract / EOA the call is directed at                              |
-| `value`         | `BigInt!`              | Native value attached to the call                                   |
 | `data`          | `Bytes!`               | Calldata for the proposed call                                      |
 | `nonce`         | `BigInt!`              | Wallet nonce assigned at proposal time                              |
 | `proposer`      | `Bytes!`               | Signer that proposed the transaction                                |
 | `status`        | `MultisigStatus!`      | Lifecycle state (see [MultiSig States](#43-multisig-transaction-states)) |
 | `approvalCount` | `BigInt!`              | Current number of approvals                                         |
+| `approvers`     | `[Bytes!]!`            | Every address that approved, in approval order                      |
+| `signers`       | `[Bytes!]`             | The `_approvers` passed to `executeTransaction`. Decoded from the execution's calldata, so it is set only when an account called the wallet directly; null otherwise and until executed |
 | `proposedAt`    | `BigInt!`              | Block timestamp of `TransactionProposed`                            |
 | `executedAt`    | `BigInt`               | Block timestamp of `TransactionExecuted` (null until executed)      |
 | `executor`      | `Bytes`                | Address that executed the transaction                               |
@@ -734,13 +735,34 @@ Resolve the block number for the target timestamp off-chain (e.g. a block-by-tim
     ) {
       id
       target
-      value
       proposer
       approvalCount
       proposedAt
       approvals {
         approver
         approvedAt
+      }
+    }
+  }
+}
+```
+
+### List the signers of a multisig transaction
+
+```graphql
+{
+  multiSigTransaction(
+    id: "0x1111111111111111111111111111111111111111111111111111111111111111"
+  ) {
+    status
+    approvalCount
+    approvers # everyone who approved
+    signers # the approvers the execution counted
+    approvals(orderBy: approvedAt) {
+      approver
+      approvedAt
+      signer {
+        active
       }
     }
   }

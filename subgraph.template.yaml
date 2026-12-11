@@ -203,7 +203,7 @@ dataSources:
           handler: handleSignerRemoved
         - event: ThresholdUpdated(uint256,uint256)
           handler: handleThresholdUpdated
-        - event: TransactionProposed(indexed bytes32,indexed address,uint256,bytes,uint256,indexed address)
+        - event: TransactionProposed(indexed bytes32,indexed address,bytes,uint256,indexed address)
           handler: handleTransactionProposed
         - event: ApprovalAdded(indexed bytes32,indexed address,uint256)
           handler: handleApprovalAdded

@@ -46,7 +46,12 @@
     "type": "function",
     "name": "executeTransaction",
     "inputs": [
-      { "name": "_txHash", "type": "bytes32", "internalType": "bytes32" }
+      { "name": "_txHash", "type": "bytes32", "internalType": "bytes32" },
+      {
+        "name": "_approvers",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
     ],
     "outputs": [{ "name": "", "type": "bytes", "internalType": "bytes" }],
     "stateMutability": "nonpayable"
@@ -85,7 +90,6 @@
         "internalType": "struct IMultiSig.Transaction",
         "components": [
           { "name": "target", "type": "address", "internalType": "address" },
-          { "name": "value", "type": "uint256", "internalType": "uint256" },
           { "name": "data", "type": "bytes", "internalType": "bytes" },
           { "name": "nonce", "type": "uint256", "internalType": "uint256" },
           { "name": "status", "type": "uint8", "internalType": "uint8" },
@@ -123,7 +127,6 @@
     "name": "proposeTransaction",
     "inputs": [
       { "name": "_target", "type": "address", "internalType": "address" },
-      { "name": "_value", "type": "uint256", "internalType": "uint256" },
       { "name": "_data", "type": "bytes", "internalType": "bytes" }
     ],
     "outputs": [
@@ -285,12 +288,6 @@
         "internalType": "address"
       },
       {
-        "name": "value",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
         "name": "data",
         "type": "bytes",
         "indexed": false,
@@ -312,11 +309,17 @@
     "anonymous": false
   },
   { "type": "error", "name": "AlreadyASigner", "inputs": [] },
-  { "type": "error", "name": "AlreadyApproved", "inputs": [] },
   { "type": "error", "name": "AlreadyApprovedByThisSigner", "inputs": [] },
-  { "type": "error", "name": "AlreadyExecuted", "inputs": [] },
-  { "type": "error", "name": "ExecutionFailed", "inputs": [] },
+  { "type": "error", "name": "ApproversNotSorted", "inputs": [] },
   { "type": "error", "name": "InsufficientSigners", "inputs": [] },
+  {
+    "type": "error",
+    "name": "InvalidApprover",
+    "inputs": [
+      { "name": "approver", "type": "address", "internalType": "address" }
+    ]
+  },
+  { "type": "error", "name": "InvalidSigner", "inputs": [] },
   { "type": "error", "name": "InvalidTarget", "inputs": [] },
   { "type": "error", "name": "InvalidThreshold", "inputs": [] },
   { "type": "error", "name": "NotASigner", "inputs": [] },
@@ -326,7 +329,6 @@
   { "type": "error", "name": "ThresholdCannotBeZero", "inputs": [] },
   { "type": "error", "name": "TransactionDoesNotExist", "inputs": [] },
   { "type": "error", "name": "TransactionNotApproved", "inputs": [] },
-  { "type": "error", "name": "TransactionNotProposed", "inputs": [] },
   {
     "type": "error",
     "name": "TransactionNotProposedOrApproved",

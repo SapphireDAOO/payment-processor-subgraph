@@ -205,12 +205,13 @@ type MultiSigTransaction @entity(immutable: false) {
   id: Bytes! # txHash
   wallet: MultiSigWallet!
   target: Bytes!
-  value: BigInt!
   data: Bytes!
   nonce: BigInt!
   proposer: Bytes!
   status: MultisigStatus!
   approvalCount: BigInt!
+  approvers: [Bytes!]! # every address that approved, in approval order
+  signers: [Bytes!] # approvers submitted to executeTransaction; null until executed or if undecodable
   proposedAt: BigInt!
   executedAt: BigInt
   executor: Bytes

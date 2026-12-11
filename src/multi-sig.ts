@@ -1,4 +1,4 @@
-import { Address, Bytes } from "@graphprotocol/graph-ts";
+import { Address, Bytes, crypto, ethereum } from "@graphprotocol/graph-ts";
 import {
   MultiSig,
   ApprovalAdded,
@@ -30,6 +30,48 @@ function getWalletId(address: Address): string {
 
 function getSignerId(walletAddress: Address, signer: Address): string {
   return getWalletId(walletAddress) + "-" + signer.toHexString();
+}
+
+// executeTransaction(bytes32,address[])
+const EXECUTE_SELECTOR = Bytes.fromUint8Array(
+  crypto
+    .keccak256(Bytes.fromUTF8("executeTransaction(bytes32,address[])"))
+    .subarray(0, 4),
+);
+
+// Offset word that lets ethereum.decode read calldata holding a dynamic type as a tuple.
+const TUPLE_OFFSET = Bytes.fromHexString(
+  "0x0000000000000000000000000000000000000000000000000000000000000020",
+);
+
+// The `_approvers` a direct executeTransaction call on the wallet submitted
+// for `txHash`, or null when the wallet was reached through another contract.
+function decodeExecutionSigners(
+  event: ethereum.Event,
+  txHash: Bytes,
+): Array<Bytes> | null {
+  let to = event.transaction.to;
+  if (to === null || !to.equals(event.address)) return null;
+
+  let input = event.transaction.input;
+  if (input.length < 4) return null;
+  if (!Bytes.fromUint8Array(input.subarray(0, 4)).equals(EXECUTE_SELECTOR)) {
+    return null;
+  }
+
+  let args = TUPLE_OFFSET.concat(Bytes.fromUint8Array(input.subarray(4)));
+  let decoded = ethereum.decode("(bytes32,address[])", args);
+  if (decoded === null) return null;
+
+  let tuple = decoded.toTuple();
+  if (!tuple[0].toBytes().equals(txHash)) return null;
+
+  let addresses = tuple[1].toAddressArray();
+  let signers = new Array<Bytes>();
+  for (let i = 0; i < addresses.length; i++) {
+    signers.push(addresses[i]);
+  }
+  return signers;
 }
 
 function getApprovalId(txHash: Bytes, approver: Address): string {
@@ -115,18 +157,17 @@ export function handleTransactionProposed(event: TransactionProposed): void {
   }
   tx.wallet = wallet.id;
   tx.target = event.params.target;
-  tx.value = event.params.value;
   tx.data = event.params.data;
   tx.nonce = event.params.nonce;
   tx.proposer = event.params.proposer;
   tx.status = STATUS_PROPOSED;
   tx.approvalCount = ZERO;
+  tx.approvers = new Array<Bytes>();
 
   let contract = MultiSig.bind(event.address);
   let onChainTransaction = contract.try_getTransaction(event.params.txHash);
   if (!onChainTransaction.reverted) {
     tx.target = onChainTransaction.value.target;
-    tx.value = onChainTransaction.value.value;
     tx.data = onChainTransaction.value.data;
     tx.nonce = onChainTransaction.value.nonce;
     tx.approvalCount = onChainTransaction.value.approvalCount;
@@ -141,6 +182,18 @@ export function handleApprovalAdded(event: ApprovalAdded): void {
   if (tx == null) return;
 
   tx.approvalCount = event.params.approvalCount;
+  let approvers = tx.approvers;
+  let alreadyListed = false;
+  for (let i = 0; i < approvers.length; i++) {
+    if (approvers[i].equals(event.params.approver)) {
+      alreadyListed = true;
+      break;
+    }
+  }
+  if (!alreadyListed) {
+    approvers.push(event.params.approver);
+    tx.approvers = approvers;
+  }
   tx.save();
 
   let approvalId = getApprovalId(event.params.txHash, event.params.approver);
@@ -175,6 +228,11 @@ export function handleTransactionExecuted(event: TransactionExecuted): void {
   let onChainTransaction = contract.try_getTransaction(event.params.txHash);
   if (!onChainTransaction.reverted) {
     tx.approvalCount = onChainTransaction.value.approvalCount;
+  }
+
+  let signers = decodeExecutionSigners(event, event.params.txHash);
+  if (signers !== null) {
+    tx.signers = signers;
   }
 
   tx.status = STATUS_EXECUTED;

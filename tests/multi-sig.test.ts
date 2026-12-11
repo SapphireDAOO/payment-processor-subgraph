@@ -1,4 +1,4 @@
-import { Address, BigInt, Bytes, ethereum } from "@graphprotocol/graph-ts";
+import { Address, BigInt, Bytes, crypto, ethereum } from "@graphprotocol/graph-ts";
 import {
   assert,
   beforeEach,
@@ -18,6 +18,7 @@ import {
   TransactionExecuted,
   TransactionProposed,
 } from "../generated/MultiSig/MultiSig";
+import { MultiSigTransaction } from "../generated/schema";
 import {
   handleApprovalAdded,
   handleSignerAdded,
@@ -35,6 +36,11 @@ const SIGNER_B = "0x00000000000000000000000000000000000000a2";
 const TARGET = "0x00000000000000000000000000000000000000d1";
 const TX_HASH =
   "0x1111111111111111111111111111111111111111111111111111111111111111";
+
+const EXECUTE_SELECTOR = crypto
+  .keccak256(Bytes.fromUTF8("executeTransaction(bytes32,address[])"))
+  .toHexString()
+  .slice(2, 10);
 
 const SIGNER_A_ID = WALLET + "-" + SIGNER_A;
 
@@ -61,7 +67,6 @@ function mockWalletState(threshold: i32, signers: i32, nonce: i32): void {
 function mockGetTransaction(approvalCount: i32): void {
   const tuple = new ethereum.Tuple();
   tuple.push(ethereum.Value.fromAddress(Address.fromString(TARGET)));
-  tuple.push(ethereum.Value.fromUnsignedBigInt(BigInt.fromI32(5)));
   tuple.push(ethereum.Value.fromBytes(Bytes.fromHexString("0xabcd")));
   tuple.push(ethereum.Value.fromUnsignedBigInt(BigInt.fromI32(1)));
   tuple.push(ethereum.Value.fromI32(0));
@@ -72,7 +77,7 @@ function mockGetTransaction(approvalCount: i32): void {
   createMockedFunction(
     Address.fromString(WALLET),
     "getTransaction",
-    "getTransaction(bytes32):((address,uint256,bytes,uint256,uint8,uint256))",
+    "getTransaction(bytes32):((address,bytes,uint256,uint8,uint256))",
   )
     .withArgs([
       ethereum.Value.fromFixedBytes(Bytes.fromHexString(TX_HASH)),
@@ -145,12 +150,6 @@ function proposedEvent(): TransactionProposed {
   );
   event.parameters.push(
     new ethereum.EventParam(
-      "value",
-      ethereum.Value.fromUnsignedBigInt(BigInt.fromI32(5)),
-    ),
-  );
-  event.parameters.push(
-    new ethereum.EventParam(
       "data",
       ethereum.Value.fromBytes(Bytes.fromHexString("0xabcd")),
     ),
@@ -212,6 +211,22 @@ function approvedEvent(): TransactionApproved {
 
 function canceledEvent(): TransactionCanceled {
   return changetype<TransactionCanceled>(txHashOnlyEvent<TransactionCanceled>());
+}
+
+// Calldata of executeTransaction(TX_HASH, [SIGNER_A, SIGNER_B]).
+function executeCalldata(txHash: string): Bytes {
+  const args = new ethereum.Tuple();
+  args.push(ethereum.Value.fromFixedBytes(Bytes.fromHexString(txHash)));
+  args.push(
+    ethereum.Value.fromAddressArray([
+      Address.fromString(SIGNER_A),
+      Address.fromString(SIGNER_B),
+    ]),
+  );
+  const encoded = ethereum.encode(ethereum.Value.fromTuple(args))!;
+  // ethereum.encode prefixes a tuple holding a dynamic type with its offset word.
+  const body = Bytes.fromUint8Array(encoded.subarray(32));
+  return Bytes.fromHexString("0x" + EXECUTE_SELECTOR).concat(body);
 }
 
 function executedEvent(executor: string): TransactionExecuted {
@@ -309,6 +324,49 @@ describe("multisig", () => {
     handleTransactionExecuted(executedEvent(SIGNER_A));
     assert.fieldEquals("MultiSigTransaction", TX_HASH, "status", "EXECUTED");
     assert.fieldEquals("MultiSigTransaction", TX_HASH, "executor", SIGNER_A);
+  });
+
+  test("approvers are listed in approval order, without duplicates", () => {
+    handleTransactionProposed(proposedEvent());
+    assert.fieldEquals("MultiSigTransaction", TX_HASH, "approvers", "[]");
+
+    handleApprovalAdded(approvalAddedEvent(SIGNER_B, 1));
+    handleApprovalAdded(approvalAddedEvent(SIGNER_A, 2));
+    handleApprovalAdded(approvalAddedEvent(SIGNER_A, 2));
+
+    assert.fieldEquals(
+      "MultiSigTransaction",
+      TX_HASH,
+      "approvers",
+      "[" + SIGNER_B + ", " + SIGNER_A + "]",
+    );
+  });
+
+  test("execution records the signers submitted to executeTransaction", () => {
+    handleTransactionProposed(proposedEvent());
+    const event = executedEvent(SIGNER_A);
+    event.transaction.to = Address.fromString(WALLET);
+    event.transaction.input = executeCalldata(TX_HASH);
+    handleTransactionExecuted(event);
+
+    assert.fieldEquals(
+      "MultiSigTransaction",
+      TX_HASH,
+      "signers",
+      "[" + SIGNER_A + ", " + SIGNER_B + "]",
+    );
+  });
+
+  test("execution through another contract leaves signers unset", () => {
+    handleTransactionProposed(proposedEvent());
+    const event = executedEvent(SIGNER_A);
+    event.transaction.to = Address.fromString(TARGET);
+    event.transaction.input = executeCalldata(TX_HASH);
+    handleTransactionExecuted(event);
+
+    assert.fieldEquals("MultiSigTransaction", TX_HASH, "status", "EXECUTED");
+    const tx = MultiSigTransaction.load(Bytes.fromHexString(TX_HASH))!;
+    assert.assertNull(tx.signers);
   });
 
   test("cancelling marks the transaction CANCELED", () => {
